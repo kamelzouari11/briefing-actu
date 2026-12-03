@@ -16,7 +16,7 @@ ids_deja_en_base : ids déjà présents dans la collection "thumbs", séparés p
 
 Écrit dans le dossier courant :
   edition.json        document complet pour briefings/latest
-  thumbs_batch_N.txt  chemins des miniatures à écrire (articles rédigés), lots < 900 Ko
+  thumbs_batch_N.txt  chemins des miniatures à écrire (tous les articles retenus), lots < 900 Ko
   keep_ids.txt        ids des miniatures à conserver dans la base
 """
 import json
@@ -58,8 +58,10 @@ for region in REGIONS:
 now = datetime.now(timezone(timedelta(hours=1))).replace(microsecond=0)
 Path("edition.json").write_text(json.dumps({"updatedAt": now.isoformat(), "items": items}, ensure_ascii=False))
 
-batches, cur, size = [], [], 0
-for sid in written:
+batches, cur, size, with_thumb = [], [], 0, []
+for sid in (it["id"] for it in items):
+    if (data / "thumbs" / f"{sid}.json").exists():
+        with_thumb.append(sid)
     p = data / "thumbs" / f"{sid}.json"
     if sid in existing or not p.exists():
         continue
@@ -75,7 +77,7 @@ for old in Path(".").glob("thumbs_batch_*.txt"):
     old.unlink()
 for i, b in enumerate(batches, 1):
     Path(f"thumbs_batch_{i}.txt").write_text("\n".join(b) + "\n")
-Path("keep_ids.txt").write_text(",".join(written))
+Path("keep_ids.txt").write_text(",".join(with_thumb))
 
 per = {r: sum(1 for it in items if it["region"] == r) for r in REGIONS}
 print(f"{len(items)} nouvelles dont {len(written)} rédigées, {sum(1 for i in items if i.get('top'))} en Top ; "
