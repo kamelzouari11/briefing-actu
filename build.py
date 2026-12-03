@@ -43,6 +43,8 @@ for region in REGIONS:
             continue
         seen.add(sid)
         item = {"id": sid, "region": region, "source": src["source"], "url": src["url"]}
+        if src.get("date"):
+            item["date"] = src["date"]
         if src.get("image"):
             item["image"] = src["image"]
         if isinstance(sel, dict) and sel.get("title") and sel.get("details"):
