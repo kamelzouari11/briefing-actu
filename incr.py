@@ -145,6 +145,7 @@ def merge(data, latest_p, seen_p, decisions_p):
                 "date": src.get("date") or NOW.isoformat(timespec="seconds")}
         if src.get("image"):
             item["image"] = src["image"]
+        item["thumb"] = (Path(data) / "thumbs" / f"{d['id']}.json").exists()
         added.append(item)
 
     pool = {it["id"]: it for it in cache + added}
@@ -180,11 +181,14 @@ def merge(data, latest_p, seen_p, decisions_p):
         old.unlink()
     for i, b in enumerate(batches, 1):
         Path(f"thumbs_batch_{i}.txt").write_text("\n".join(b) + "\n")
-    gone = sorted(old_ids - new_ids)
+    # Miniatures à supprimer : articles sortis du fil qui en avaient une
+    # (« thumb » absent = ancien format, où presque tous en avaient une).
+    gone = sorted(it["id"] for it in latest.get("items", [])
+                  if it["id"] not in new_ids and it.get("thumb", True))
     Path("delete_ids.txt").write_text(",".join(gone))
 
     per = {r: sum(1 for it in edition if it["region"] == r) for r in REGIONS}
-    print(f"Ajoutées : {len(added)} sur {len(cand)} nouvelles ; retirées : {len(gone)} ; total : {len(edition)} {per}")
+    print(f"Ajoutées : {len(added)} sur {len(cand)} nouvelles ; retirées : {len(old_ids - new_ids)} ; total : {len(edition)} {per}")
     print(f"Miniatures à écrire : {sum(len(b) for b in batches)} en {len(batches)} lot(s) ; "
           f"à supprimer : {len(gone)} ; déjà vus mémorisés : {len(seen_out)}")
 
