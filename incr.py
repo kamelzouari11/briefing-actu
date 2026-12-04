@@ -5,12 +5,13 @@
       Écrit new.txt (titres déjà publiés + nouveaux articles à trier) et state.json.
       Affiche « NOUVEAUX: n ». Si n = 0, il n'y a rien à faire.
 
-  python3 incr.py merge <data> <latest.json> <seen.json> <decisions.json>
+  python3 incr.py merge <data> <latest.json> <seen.json> <decisions.json> [<bookmarks.json>]
       decisions.json : liste des articles GARDÉS, du type
         [{"id": "...", "region": "...", "title": "...", "details": "...",
           "topic": "...", "topicLabel": "..."}]
       Tout nouvel article absent de cette liste est considéré comme écarté.
       Écrit edition.json, seen_out.json, thumbs_batch_N.txt, delete_ids.txt.
+      <bookmarks.json> (briefings/bookmarks, facultatif) : les favoris gardent leur miniature.
 
 <latest.json> et <seen.json> sont les documents de la page (briefings/latest et
 briefings/seen) tels que lus par ArtifactData ; un chemin absent vaut « vide ».
@@ -143,7 +144,7 @@ def prepare(data, latest_p, seen_p):
           f"données GitHub du {feeds['generatedAt']})")
 
 
-def merge(data, latest_p, seen_p, decisions_p):
+def merge(data, latest_p, seen_p, decisions_p, bookmarks_p=""):
     feeds, items = feed_items(data)
     by_id = {it["id"]: it for it in items}
     latest, seen = load_doc(latest_p), set(load_doc(seen_p).get("ids", []))
@@ -210,8 +211,10 @@ def merge(data, latest_p, seen_p, decisions_p):
         Path(f"thumbs_batch_{i}.txt").write_text("\n".join(b) + "\n")
     # Miniatures à supprimer : articles sortis du fil qui en avaient une
     # (« thumb » absent = ancien format, où presque tous en avaient une).
+    # Les favoris (briefings/bookmarks) gardent la leur : la page la supprime quand on les retire.
+    kept = {b.get("id") for b in load_doc(bookmarks_p).get("items", [])} if bookmarks_p else set()
     gone = sorted(it["id"] for it in latest.get("items", [])
-                  if it["id"] not in new_ids and it.get("thumb", True))
+                  if it["id"] not in new_ids and it["id"] not in kept and it.get("thumb", True))
     Path("delete_ids.txt").write_text(",".join(gone))
 
     per = {r: sum(1 for it in edition if it["region"] == r) for r in REGIONS}
@@ -224,7 +227,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prepare" and len(sys.argv) == 5:
         prepare(*sys.argv[2:5])
-    elif cmd == "merge" and len(sys.argv) == 6:
-        merge(*sys.argv[2:6])
+    elif cmd == "merge" and len(sys.argv) in (6, 7):
+        merge(*sys.argv[2:])
     else:
         sys.exit(__doc__)
