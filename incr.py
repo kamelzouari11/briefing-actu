@@ -65,6 +65,20 @@ def norm_words(title):
     return {w for w in re.findall(r"[a-z0-9]{4,}", t)}
 
 
+# Mots trop courants pour signaler à eux seuls un même événement.
+STOP = set("""
+avec dans pour plus sans sous selon entre après avant depuis contre cette ces leur leurs elle elles
+sont être fait faire font tout tous toute toutes mais aussi encore très deux trois premier première
+nouveau nouvelle nouveaux nouvelles comme quand alors dont chez vers
+from with that this have will what when after over into about more than their they been were says said
+year years first last week news live
+""".split())
+
+
+def key_words(title):
+    return norm_words(title) - STOP
+
+
 def similar(a, b):
     common = len(a & b)
     return common >= 4 and common / len(a | b) >= 0.5
@@ -100,12 +114,19 @@ def prepare(data, latest_p, seen_p):
         kept_words.append(w)
         cand.append(it)
 
-    lines = ["TITRES DÉJÀ PUBLIÉS (ne garde pas un nouvel article qui raconte le même événement) :"]
+    # Seuls les titres publiés qui partagent au moins deux mots significatifs avec un
+    # nouvel article servent à repérer les doublons : la liste complète coûtait cher à relire.
+    cand_words = [key_words(c["title"]) for c in cand]
+    near = [it for it in cache if any(len(key_words(it["title"]) & w) >= 2 for w in cand_words)]
+    lines = ["TITRES DÉJÀ PUBLIÉS PROCHES DES NOUVEAUX "
+             "(ne garde pas un nouvel article qui raconte le même événement) :"]
     for reg in REGIONS:
-        titles = [it["title"] for it in cache if it["region"] == reg]
+        titles = [it["title"] for it in near if it["region"] == reg]
         if titles:
             lines.append(f"## {reg}")
             lines += [f"- {t}" for t in titles]
+    if not near:
+        lines.append("(aucun)")
     lines += ["", "NOUVEAUX ARTICLES (id | source | date heure de Tunis | titre — description ; * = photo) :"]
     for reg in REGIONS:
         regc = sorted((c for c in cand if c["region"] == reg), key=lambda c: c["date"] or "", reverse=True)
@@ -117,7 +138,8 @@ def prepare(data, latest_p, seen_p):
             lines.append(f"{c['id']}{star} | {c['source']} | {when} | {c['title']} — {c['desc'][:220]}")
     Path("new.txt").write_text("\n".join(lines) + "\n")
     Path("state.json").write_text(json.dumps({"cand": [c["id"] for c in cand], "auto_drop": auto_drop}))
-    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)} ; en cache : {len(cache)} ; "
+    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)} ; en cache : {len(cache)}, "
+          f"dont {len(near)} titres proches à comparer ; "
           f"données GitHub du {feeds['generatedAt']})")
 
 

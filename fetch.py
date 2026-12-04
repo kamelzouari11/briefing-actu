@@ -41,7 +41,7 @@ FEEDS = {
         ("African Manager", "https://africanmanager.com/feed/"),
         ("Tunisie Focus", "https://www.tunisiefocus.com/feed/"),
         ("Leaders", "https://www.leaders.com.tn/rss"),
-        ("Tunisie Numérique", "https://www.tunisienumerique.com/feed/"),
+        ("Réalités", "https://www.realites.com.tn/fr/feed/"),
     ],
     "france": [
         ("Le Monde", "https://www.lemonde.fr/rss/une.xml"),
@@ -56,7 +56,7 @@ FEEDS = {
     ],
     "tech": [
         ("Numerama", "https://www.numerama.com/feed/"),
-        ("01net", "https://www.01net.com/feed/"),
+        ("Frandroid", "https://www.frandroid.com/feed"),
         ("Les Numériques", "https://www.lesnumeriques.com/rss.xml"),
         ("Journal du Geek", "https://www.journaldugeek.com/feed/"),
         ("Siècle Digital", "https://siecledigital.fr/feed/"),
@@ -97,6 +97,8 @@ FEEDS = {
     "monde": [
         ("Le Monde", "https://www.lemonde.fr/international/rss_full.xml"),
         ("BBC", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+        ("Le Figaro", "https://www.lefigaro.fr/rss/figaro_international.xml"),
+        ("RFI", "https://www.rfi.fr/fr/monde/rss"),
     ],
 }
 
