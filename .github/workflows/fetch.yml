@@ -2,8 +2,8 @@ name: Flux et photos
 
 on:
   schedule:
-    # Toutes les heures de 7 h 23 à 22 h 23, heure de Tunis (UTC+1)
-    - cron: "23 6-21 * * *"
+    # Toutes les heures de 7 h 37 à 22 h 37, heure de Tunis (UTC+1), 10 min avant Claude (xx h 47)
+    - cron: "37 6-21 * * *"
   workflow_dispatch:
 
 permissions:

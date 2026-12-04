@@ -9,4 +9,4 @@ télécharge les photos et publie sur la branche `data` (écrasée à chaque pas
 - `incr.py` : briefing au fil de l'eau (seuls les articles jamais vus passent par Claude) ;
 - `build.py` : ancienne méthode d'assemblage (édition complète).
 
-Passages : toutes les heures de 7 h 23 à 22 h 23 (heure de Tunis), ou à la demande (onglet Actions).
+Passages : toutes les heures de 7 h 37 à 22 h 37 (heure de Tunis), ou à la demande (onglet Actions).
