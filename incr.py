@@ -24,7 +24,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REGIONS = ["tunisie", "france", "tech", "usa", "europe", "moyenorient", "afrique", "monde"]
-MAX_PER_REGION = 48
 MAX_AGE_H = {"tech": 72}
 DEFAULT_AGE_H = 36
 TUNIS = timezone(timedelta(hours=1))
@@ -177,12 +176,9 @@ def merge(data, latest_p, seen_p, decisions_p, bookmarks_p=""):
         it.pop("topRank", None)
         if not str(it.get("image", "http")).startswith("http"):
             it.pop("image", None)
-    edition = []
-    for reg in REGIONS:
-        regl = sorted((it for it in pool.values() if it["region"] == reg),
-                      key=lambda it: it.get("date") or "", reverse=True)
-        edition += regl[:MAX_PER_REGION]
-    edition.sort(key=lambda it: it.get("date") or "", reverse=True)
+    # Stock défini par l'âge seul (36 h, 72 h pour Tech & IA), sans plafond par région.
+    edition = sorted((it for it in pool.values() if it["region"] in REGIONS and not too_old(it)),
+                     key=lambda it: it.get("date") or "", reverse=True)
     new_ids = {it["id"] for it in edition}
 
     now = datetime.now(TUNIS).replace(microsecond=0)
