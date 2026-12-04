@@ -171,6 +171,11 @@ def merge(data, latest_p, seen_p, decisions_p):
         added.append(item)
 
     pool = {it["id"]: it for it in cache + added}
+    for it in pool.values():  # champs de l'ancienne « À la une », plus utilisés
+        it.pop("top", None)
+        it.pop("topRank", None)
+        if not str(it.get("image", "http")).startswith("http"):
+            it.pop("image", None)
     edition = []
     for reg in REGIONS:
         regl = sorted((it for it in pool.values() if it["region"] == reg),

@@ -161,11 +161,16 @@ def read_feed(region, source, url, now):
             "url": link,
             "date": d.isoformat() if d else None,
             "desc": clean(e.get("summary")),
-            "image": entry_image(e),
+            "image": web_url(entry_image(e)),
         })
         if len(items) >= MAX_PER_FEED:
             break
     return region, source, url, items, None if items or f.entries else "flux vide"
+
+
+def web_url(u):
+    """Adresse d'image exploitable, sinon None (certains flux donnent « undefined »)."""
+    return u if isinstance(u, str) and re.match(r"https?://", u) else None
 
 
 def og_image(url):
@@ -179,7 +184,7 @@ def og_image(url):
                 r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)'):
         m = re.search(pat, head, re.I)
         if m:
-            return requests.compat.urljoin(url, html.unescape(m.group(1)))
+            return web_url(requests.compat.urljoin(url, html.unescape(m.group(1))))
     return None
 
 
