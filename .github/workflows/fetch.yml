@@ -2,10 +2,9 @@ name: Flux et photos
 
 on:
   schedule:
-    # Toutes les heures de 7 h 37 à 22 h 37, heure de Tunis (UTC+1), 10 min avant Claude (xx h 47)
+    # Réveil principal : cron-job.org lance la collecte à xx h 37 (7 h 37 à 22 h 37, Tunis).
+    # Ce réveil GitHub ne sert que de secours (il ne s'est jamais déclenché à ce jour).
     - cron: "37 6-21 * * *"
-    # Essai du réveil, à retirer : 11 h 55 heure de Tunis
-    - cron: "55 10 * * *"
   workflow_dispatch:
 
 permissions:
