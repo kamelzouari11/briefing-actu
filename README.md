@@ -8,4 +8,4 @@ télécharge les photos et publie sur la branche `data` (écrasée à chaque pas
 - `thumbs/<id>.json` : miniatures JPEG en data URI ;
 - `build.py` : assemble l'édition à partir du choix de la tâche Claude.
 
-Passages : 6 h 05, 11 h 05, 16 h 05 et 20 h 05 UTC, ou à la demande (onglet Actions).
+Passages : toutes les heures à xx h 23 (UTC), ou à la demande (onglet Actions).

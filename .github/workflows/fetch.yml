@@ -2,8 +2,9 @@ name: Flux et photos
 
 on:
   schedule:
-    # 40 min avant chaque édition (7h47, 12h47, 17h47, 21h47 heure de Tunis = UTC+1)
-    - cron: "5 6,11,16,20 * * *"
+    # Toutes les heures à xx h 23 UTC (xx h 23 aussi à Tunis, une heure plus tard) :
+    # si GitHub saute un passage, le suivant rattrape.
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
