@@ -6,6 +6,7 @@ télécharge les photos et publie sur la branche `data` (écrasée à chaque pas
 - `feeds.txt` : liste compacte des articles récents, par rubrique ;
 - `feeds.json` : mêmes articles avec liens et photos ;
 - `thumbs/<id>.json` : miniatures JPEG en data URI ;
-- `build.py` : assemble l'édition à partir du choix de la tâche Claude.
+- `incr.py` : briefing au fil de l'eau (seuls les articles jamais vus passent par Claude) ;
+- `build.py` : ancienne méthode d'assemblage (édition complète).
 
-Passages : toutes les heures à xx h 23 (UTC), ou à la demande (onglet Actions).
+Passages : toutes les heures de 7 h 23 à 22 h 23 (heure de Tunis), ou à la demande (onglet Actions).

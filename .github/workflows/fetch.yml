@@ -2,9 +2,8 @@ name: Flux et photos
 
 on:
   schedule:
-    # Toutes les heures à xx h 23 UTC (xx h 23 aussi à Tunis, une heure plus tard) :
-    # si GitHub saute un passage, le suivant rattrape.
-    - cron: "23 * * * *"
+    # Toutes les heures de 7 h 23 à 22 h 23, heure de Tunis (UTC+1)
+    - cron: "23 6-21 * * *"
   workflow_dispatch:
 
 permissions:
@@ -27,7 +26,7 @@ jobs:
       - run: python fetch.py out
       - name: Publier sur la branche data (sans historique)
         run: |
-          cp build.py out/
+          cp build.py incr.py out/
           cd out
           git init -q -b data
           git config user.name "github-actions[bot]"
