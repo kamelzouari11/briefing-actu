@@ -7,9 +7,9 @@
       Affiche « NOUVEAUX: n ». Si n = 0, il n'y a rien à faire.
 
   python3 incr.py merge <data> <decisions.json>
-      decisions.json : liste des articles GARDÉS, du type
-        [{"id": "...", "region": "...", "title": "...", "details": "...",
-          "topic": "...", "topicLabel": "..."}]
+      decisions.json : un résumé par nouvel article, du type
+        [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "..."}]
+      La rubrique est toujours celle de la source. MANQUANTS liste les nouveaux sans résumé.
       Écrit lot_items.json (articles du lot), lot_photos.json (miniatures, s'il y en a)
       et lot_doc.json (document batches/<LOT> à écrire, adresses des fichiers à compléter).
 
@@ -174,8 +174,8 @@ def merge(data, decisions_p):
         if not src or d["id"] not in cand or d["id"] in seen_ids or not d.get("title"):
             continue
         seen_ids.add(d["id"])
-        reg = d.get("region") if d.get("region") in REGIONS else src["region"]
-        item = {"id": d["id"], "region": reg, "title": d["title"], "details": d.get("details", ""),
+        # Rubrique = celle de la source (pas de reclassement).
+        item = {"id": d["id"], "region": src["region"], "title": d["title"], "details": d.get("details", ""),
                 "topic": d.get("topic", ""), "topicLabel": d.get("topicLabel", ""),
                 "source": src["source"], "url": src["url"],
                 "date": src.get("date") or NOW.isoformat(timespec="seconds")}
@@ -229,6 +229,8 @@ def merge(data, decisions_p):
 
     print(f"Gardés : {len(added)} sur {len(cand)} nouveaux ; photos : {len(photos)} en {len(chunks)} fichier(s) ; "
           f"{dict((r, sum(1 for it in added if it['region'] == r)) for r in REGIONS)}")
+    missing = [i for i in state["cand"] if i not in seen_ids]
+    print(f"MANQUANTS: {len(missing)}" + (f" ({','.join(missing)})" if missing else ""))
     print(f"LOT: {lot}")
     print(f"FICHIER_ARTICLES: {home / 'lot_items.json' if added else '(aucun)'}")
     for i, f in enumerate(photo_files, 1):
