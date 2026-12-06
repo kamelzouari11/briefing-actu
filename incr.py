@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""Briefing au fil de l'eau : seuls les articles jamais vus passent par Claude.
+"""Briefing au fil de l'eau, par lots : seuls les articles apparus depuis le dernier lot passent par Claude.
 
-  python3 incr.py prepare <data> <latest.json> <seen.json>
-      Écrit new.txt (titres déjà publiés + nouveaux articles à trier) et state.json.
+  python3 incr.py prepare <data> <curseur>
+      <curseur> : champ « cursor » du dernier document de la collection « batches »
+      (« aucun » s'il n'y en a pas). Écrit new.txt et state.json.
       Affiche « NOUVEAUX: n ». Si n = 0, il n'y a rien à faire.
 
-  python3 incr.py merge <data> <latest.json> <seen.json> <decisions.json> [<bookmarks.json>]
+  python3 incr.py merge <data> <decisions.json>
       decisions.json : liste des articles GARDÉS, du type
         [{"id": "...", "region": "...", "title": "...", "details": "...",
           "topic": "...", "topicLabel": "..."}]
-      Tout nouvel article absent de cette liste est considéré comme écarté.
-      Écrit edition.json, seen_out.json, thumbs_batch_N.txt, delete_ids.txt.
-      <bookmarks.json> (briefings/bookmarks, facultatif) : les favoris gardent leur miniature.
+      Écrit lot_items.json (articles du lot), lot_photos.json (miniatures, s'il y en a)
+      et lot_doc.json (document batches/<LOT> à écrire, adresses des fichiers à compléter).
 
-<latest.json> et <seen.json> sont les documents de la page (briefings/latest et
-briefings/seen) tels que lus par ArtifactData ; un chemin absent vaut « vide ».
+Plus aucune lecture de la base de la page n'est nécessaire : l'état tient dans le curseur
+(date des données GitHub déjà traitées) et dans « firstSeen » (stamp.py, côté GitHub).
 """
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -89,21 +90,26 @@ def feed_items(data):
     return feeds, [it for lst in feeds["regions"].values() for it in lst]
 
 
-def cache_of(latest):
-    # Les anciens « textes d'origine » ne sont pas du travail de Claude : ils repassent en nouveaux.
-    return [it for it in latest.get("items", []) if not it.get("original") and not too_old(it)]
+def stamp(it):
+    return it.get("firstSeen") or ""
 
 
-def prepare(data, latest_p, seen_p):
+def utc_z(d):
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def prepare(data, cursor):
     feeds, items = feed_items(data)
-    latest, seen = load_doc(latest_p), set(load_doc(seen_p).get("ids", []))
-    cache = cache_of(latest)
-    known = seen | {it["id"] for it in cache}
+    if not all("firstSeen" in it for it in items):
+        sys.exit("ERREUR : feeds.json sans « firstSeen » (stamp.py n'a pas tourné côté GitHub).")
+    cur = parse(cursor) if cursor and cursor.lower() not in ("aucun", "none", "null", "-") else None
+    is_new = (lambda it: parse(stamp(it)) > cur) if cur else (lambda it: True)
+    recent = [it for it in items if not too_old(it)]
+    done = [it for it in recent if not is_new(it)]
 
     cand, auto_drop, kept_words = [], [], []
-    for it in sorted(items, key=lambda i: (not (Path(data) / "thumbs" / f"{i['id']}.json").exists(), i["date"] or "")):
-        if it["id"] in known or too_old(it):
-            continue
+    for it in sorted((i for i in recent if is_new(i)),
+                     key=lambda i: (not (Path(data) / "thumbs" / f"{i['id']}.json").exists(), i["date"] or "")):
         if MINOR.search(it["title"]):
             auto_drop.append(it["id"])
             continue
@@ -114,11 +120,11 @@ def prepare(data, latest_p, seen_p):
         kept_words.append(w)
         cand.append(it)
 
-    # Seuls les titres publiés qui partagent au moins deux mots significatifs avec un
-    # nouvel article servent à repérer les doublons : la liste complète coûtait cher à relire.
+    # Articles déjà traités aux passages précédents (gardés ou écartés) qui partagent au moins
+    # deux mots significatifs avec un nouveau : Claude ne garde pas un nouveau qui raconte le même événement.
     cand_words = [key_words(c["title"]) for c in cand]
-    near = [it for it in cache if any(len(key_words(it["title"]) & w) >= 2 for w in cand_words)]
-    lines = ["TITRES DÉJÀ PUBLIÉS PROCHES DES NOUVEAUX "
+    near = [it for it in done if any(len(key_words(it["title"]) & w) >= 2 for w in cand_words)]
+    lines = ["ARTICLES DÉJÀ TRAITÉS PROCHES DES NOUVEAUX "
              "(ne garde pas un nouvel article qui raconte le même événement) :"]
     for reg in REGIONS:
         titles = [it["title"] for it in near if it["region"] == reg]
@@ -137,93 +143,96 @@ def prepare(data, latest_p, seen_p):
             star = "*" if (Path(data) / "thumbs" / f"{c['id']}.json").exists() else ""
             lines.append(f"{c['id']}{star} | {c['source']} | {when} | {c['title']} — {c['desc'][:220]}")
     Path("new.txt").write_text("\n".join(lines) + "\n")
-    Path("state.json").write_text(json.dumps({"cand": [c["id"] for c in cand], "auto_drop": auto_drop}))
-    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)} ; en cache : {len(cache)}, "
-          f"dont {len(near)} titres proches à comparer ; "
+    Path("state.json").write_text(json.dumps({"cand": [c["id"] for c in cand], "auto_drop": auto_drop,
+                                              "cursor": feeds["generatedAt"]}))
+    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)} ; déjà traités : {len(done)}, "
+          f"dont {len(near)} titres proches à comparer ; curseur précédent : {cursor or 'aucun'} ; "
           f"données GitHub du {feeds['generatedAt']})")
 
 
-def merge(data, latest_p, seen_p, decisions_p, bookmarks_p=""):
+def merge(data, decisions_p):
     feeds, items = feed_items(data)
     by_id = {it["id"]: it for it in items}
-    latest, seen = load_doc(latest_p), set(load_doc(seen_p).get("ids", []))
     state = json.loads(Path("state.json").read_text())
-    decisions = json.loads(Path(decisions_p).read_text())
+    decisions = json.loads(Path(decisions_p).read_text()) if Path(decisions_p).exists() else []
     if isinstance(decisions, dict):
         decisions = decisions.get("keep", [])
 
-    old_ids = {it["id"] for it in latest.get("items", [])}
-    cache = cache_of(latest)
     cand = set(state["cand"])
-    added = []
+    added, photos, seen_ids = [], {}, set()
     for d in decisions:
         src = by_id.get(d.get("id"))
-        if not src or d["id"] not in cand or not d.get("title"):
+        if not src or d["id"] not in cand or d["id"] in seen_ids or not d.get("title"):
             continue
+        seen_ids.add(d["id"])
         reg = d.get("region") if d.get("region") in REGIONS else src["region"]
         item = {"id": d["id"], "region": reg, "title": d["title"], "details": d.get("details", ""),
                 "topic": d.get("topic", ""), "topicLabel": d.get("topicLabel", ""),
                 "source": src["source"], "url": src["url"],
                 "date": src.get("date") or NOW.isoformat(timespec="seconds")}
-        if src.get("image"):
-            item["image"] = src["image"]
-        item["thumb"] = (Path(data) / "thumbs" / f"{d['id']}.json").exists()
+        p = Path(data) / "thumbs" / f"{d['id']}.json"
+        if p.exists():
+            try:
+                img = json.loads(p.read_text()).get("img", "")
+            except ValueError:
+                img = ""
+            if img.startswith("data:image/"):
+                photos[d["id"]] = img
+        item["thumb"] = d["id"] in photos
         added.append(item)
+    added.sort(key=lambda it: it["date"], reverse=True)
 
-    pool = {it["id"]: it for it in cache + added}
-    for it in pool.values():  # champs de l'ancienne « À la une », plus utilisés
-        it.pop("top", None)
-        it.pop("topRank", None)
-        if not str(it.get("image", "http")).startswith("http"):
-            it.pop("image", None)
-    # Stock défini par l'âge seul (36 h, 72 h pour Tech & IA), sans plafond par région.
-    edition = sorted((it for it in pool.values() if it["region"] in REGIONS and not too_old(it)),
-                     key=lambda it: it.get("date") or "", reverse=True)
-    new_ids = {it["id"] for it in edition}
+    gen = parse(state["cursor"])
+    lot = "b" + gen.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    # Le lot expire quand son article le plus récent sort du briefing (36 h, 72 h pour Tech & IA).
+    ends = [parse(it["date"]) + timedelta(hours=MAX_AGE_H.get(it["region"], DEFAULT_AGE_H))
+            for it in added if parse(it["date"])]
+    expires = max(ends) if ends else NOW + timedelta(hours=2)
 
-    now = datetime.now(TUNIS).replace(microsecond=0)
-    Path("edition.json").write_text(json.dumps({"updatedAt": now.isoformat(), "items": edition}, ensure_ascii=False))
-
-    feed_ids = set(by_id)
-    seen_out = (seen | cand | set(state["auto_drop"]) | old_ids | new_ids) & feed_ids
-    Path("seen_out.json").write_text(json.dumps({"ids": sorted(seen_out), "updatedAt": now.isoformat()}))
-
-    batches, cur, size = [], [], 0
+    for f in Path(".").glob("lot_*.json"):
+        f.unlink()
+    # Photos en fichiers de 600 Ko au plus : la page ne charge que ceux des cartes affichées.
+    chunks, cur, size = [], {}, 0
     for it in added:
-        p = Path(data) / "thumbs" / f"{it['id']}.json"
-        if it["id"] not in new_ids or not p.exists():
+        img = photos.get(it["id"])
+        if not img:
             continue
-        n = p.stat().st_size
-        if cur and size + n > 900_000:
-            batches.append(cur)
-            cur, size = [], 0
-        cur.append(str(p.resolve()))
-        size += n
+        if cur and size + len(img) > 600_000:
+            chunks.append(cur)
+            cur, size = {}, 0
+        cur[it["id"]] = img
+        size += len(img)
+        it["pf"] = len(chunks)
     if cur:
-        batches.append(cur)
-    for old in Path(".").glob("thumbs_batch_*.txt"):
-        old.unlink()
-    for i, b in enumerate(batches, 1):
-        Path(f"thumbs_batch_{i}.txt").write_text("\n".join(b) + "\n")
-    # Miniatures à supprimer : articles sortis du fil qui en avaient une
-    # (« thumb » absent = ancien format, où presque tous en avaient une).
-    # Les favoris (briefings/bookmarks) gardent la leur : la page la supprime quand on les retire.
-    kept = {b.get("id") for b in load_doc(bookmarks_p).get("items", [])} if bookmarks_p else set()
-    gone = sorted(it["id"] for it in latest.get("items", [])
-                  if it["id"] not in new_ids and it["id"] not in kept and it.get("thumb", True))
-    Path("delete_ids.txt").write_text(",".join(gone))
+        chunks.append(cur)
+    home = Path.cwd()
+    photo_files = []
+    for i, c in enumerate(chunks, 1):
+        f = home / f"lot_photos_{i}.json"
+        f.write_text(json.dumps(c))
+        photo_files.append(str(f))
+    if added:
+        Path("lot_items.json").write_text(json.dumps({"lot": lot, "items": added}, ensure_ascii=False))
+    doc = {"at": utc_z(NOW), "cursor": state["cursor"], "n": len(added), "expires": utc_z(expires),
+           "items": "URL_ARTICLES" if added else None,
+           "photos": [f"URL_PHOTOS_{i}" for i in range(1, len(chunks) + 1)]}
+    Path("lot_doc.json").write_text(json.dumps(doc))
 
-    per = {r: sum(1 for it in edition if it["region"] == r) for r in REGIONS}
-    print(f"Ajoutées : {len(added)} sur {len(cand)} nouvelles ; retirées : {len(old_ids - new_ids)} ; total : {len(edition)} {per}")
-    print(f"Miniatures à écrire : {sum(len(b) for b in batches)} en {len(batches)} lot(s) ; "
-          f"à supprimer : {len(gone)} ; déjà vus mémorisés : {len(seen_out)}")
+    print(f"Gardés : {len(added)} sur {len(cand)} nouveaux ; photos : {len(photos)} en {len(chunks)} fichier(s) ; "
+          f"{dict((r, sum(1 for it in added if it['region'] == r)) for r in REGIONS)}")
+    print(f"LOT: {lot}")
+    print(f"FICHIER_ARTICLES: {home / 'lot_items.json' if added else '(aucun)'}")
+    for i, f in enumerate(photo_files, 1):
+        print(f"FICHIER_PHOTOS_{i}: {f}")
+    print(f"DOCUMENT: {json.dumps(doc)}")
+    print(f"EXPIRÉS_AVANT: {utc_z(NOW)}")
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "prepare" and len(sys.argv) == 5:
-        prepare(*sys.argv[2:5])
-    elif cmd == "merge" and len(sys.argv) in (6, 7):
-        merge(*sys.argv[2:])
+    if cmd == "prepare" and len(sys.argv) in (3, 4):
+        prepare(sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else "")
+    elif cmd == "merge" and len(sys.argv) == 4:
+        merge(sys.argv[2], sys.argv[3])
     else:
         sys.exit(__doc__)

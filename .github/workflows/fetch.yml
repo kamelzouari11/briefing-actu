@@ -25,6 +25,10 @@ jobs:
           python-version: "3.12"
       - run: pip install feedparser==6.0.11 requests==2.32.3 pillow==11.0.0
       - run: python fetch.py out
+      - name: Date de première apparition (reprise du passage précédent)
+        run: |
+          git fetch -q --depth 1 origin data && git show origin/data:firstseen.json > prev_firstseen.json || echo '{}' > prev_firstseen.json
+          python stamp.py out prev_firstseen.json
       - name: Publier sur la branche data (sans historique)
         run: |
           cp build.py incr.py out/
