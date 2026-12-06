@@ -27,9 +27,9 @@ from pathlib import Path
 REGIONS = ["tunisie", "france", "tech", "usa", "europe", "moyenorient", "afrique", "monde"]
 MAX_AGE_H = {"tech": 72}
 DEFAULT_AGE_H = 36
-# Au plus tant de nouveaux articles par passage (les plus récents) : un passage reste court,
-# même après une interruption ; les plus anciens d'un gros arriéré sont laissés de côté.
-MAX_CAND = 80
+# Limite de nouveaux articles par passage : aucune (zéro perte). Après une longue
+# interruption, le passage de rattrapage est simplement plus long.
+MAX_CAND = None
 TUNIS = timezone(timedelta(hours=1))
 NOW = datetime.now(timezone.utc)
 
@@ -123,7 +123,7 @@ def prepare(data, cursor):
         kept_words.append(w)
         cand.append(it)
     skipped = 0
-    if len(cand) > MAX_CAND:
+    if MAX_CAND and len(cand) > MAX_CAND:
         cand.sort(key=lambda c: c["date"] or "", reverse=True)
         skipped = len(cand) - MAX_CAND
         auto_drop += [c["id"] for c in cand[MAX_CAND:]]
@@ -144,7 +144,7 @@ def prepare(data, cursor):
     Path("new.txt").write_text("\n".join(lines) + "\n")
     Path("state.json").write_text(json.dumps({"cand": [c["id"] for c in cand], "auto_drop": auto_drop,
                                               "cursor": feeds["generatedAt"]}))
-    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)}, dont {skipped} plus anciens au-delà de {MAX_CAND} ; déjà traités : {len(done)}, "
+    print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)} ; déjà traités : {len(done)}, "
           f"curseur précédent : {cursor or 'aucun'} ; "
           f"données GitHub du {feeds['generatedAt']})")
 
