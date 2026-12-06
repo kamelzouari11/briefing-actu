@@ -129,20 +129,10 @@ def prepare(data, cursor):
         auto_drop += [c["id"] for c in cand[MAX_CAND:]]
         cand = cand[:MAX_CAND]
 
-    # Articles déjà traités aux passages précédents (gardés ou écartés) qui partagent au moins
-    # deux mots significatifs avec un nouveau : Claude ne garde pas un nouveau qui raconte le même événement.
-    cand_words = [key_words(c["title"]) for c in cand]
-    near = [it for it in done if any(len(key_words(it["title"]) & w) >= 2 for w in cand_words)]
-    lines = ["ARTICLES DÉJÀ TRAITÉS PROCHES DES NOUVEAUX "
-             "(ne garde pas un nouvel article qui raconte le même événement) :"]
-    for reg in REGIONS:
-        titles = [it["title"] for it in near if it["region"] == reg]
-        if titles:
-            lines.append(f"## {reg}")
-            lines += [f"- {t}" for t in titles]
-    if not near:
-        lines.append("(aucun)")
-    lines += ["", "NOUVEAUX ARTICLES (id | source | date heure de Tunis | titre — description ; * = photo) :"]
+    # Plus de tri par Claude : la liste des articles déjà traités n'est plus fournie.
+    near = []
+    lines = []
+    lines += ["NOUVEAUX ARTICLES (id | source | date heure de Tunis | titre — description ; * = photo) :"]
     for reg in REGIONS:
         regc = sorted((c for c in cand if c["region"] == reg), key=lambda c: c["date"] or "", reverse=True)
         if regc:
@@ -155,7 +145,7 @@ def prepare(data, cursor):
     Path("state.json").write_text(json.dumps({"cand": [c["id"] for c in cand], "auto_drop": auto_drop,
                                               "cursor": feeds["generatedAt"]}))
     print(f"NOUVEAUX: {len(cand)} (écartés d'office : {len(auto_drop)}, dont {skipped} plus anciens au-delà de {MAX_CAND} ; déjà traités : {len(done)}, "
-          f"dont {len(near)} titres proches à comparer ; curseur précédent : {cursor or 'aucun'} ; "
+          f"curseur précédent : {cursor or 'aucun'} ; "
           f"données GitHub du {feeds['generatedAt']})")
 
 
