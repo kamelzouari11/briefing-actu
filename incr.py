@@ -10,8 +10,9 @@
       decisions.json : un résumé par nouvel article, du type
         [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "..."}]
       La rubrique est toujours celle de la source. MANQUANTS liste les nouveaux sans résumé.
-      Écrit lot_items.json (articles du lot), lot_photos.json (miniatures, s'il y en a)
-      et lot_doc.json (document batches/<LOT> à écrire, adresses des fichiers à compléter).
+      Écrit un ou deux lots : b<date> (toutes rubriques sauf Tech & IA, 36 h) et b<date>t
+      (Tech & IA, 72 h), chacun avec son fichier d'articles, ses fichiers de photos et son
+      document batches/<LOT> (affichés dans un bloc « === LOT: … », adresses à compléter).
 
 Plus aucune lecture de la base de la page n'est nécessaire : l'état tient dans le curseur
 (date des données GitHub déjà traitées) et dans « firstSeen » (stamp.py, côté GitHub).
@@ -182,50 +183,55 @@ def merge(data, decisions_p):
     added.sort(key=lambda it: it["date"], reverse=True)
 
     gen = parse(state["cursor"])
-    lot = "b" + gen.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S")
-    # Le lot expire quand son article le plus récent sort du briefing (36 h, 72 h pour Tech & IA).
-    ends = [parse(it["date"]) + timedelta(hours=MAX_AGE_H.get(it["region"], DEFAULT_AGE_H))
-            for it in added if parse(it["date"])]
-    expires = max(ends) if ends else NOW + timedelta(hours=2)
-
+    base = "b" + gen.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S")
     for f in Path(".").glob("lot_*.json"):
         f.unlink()
-    # Photos en fichiers de 600 Ko au plus : la page ne charge que ceux des cartes affichées.
-    chunks, cur, size = [], {}, 0
-    for it in added:
-        img = photos.get(it["id"])
-        if not img:
-            continue
-        if cur and size + len(img) > 600_000:
-            chunks.append(cur)
-            cur, size = {}, 0
-        cur[it["id"]] = img
-        size += len(img)
-        it["pf"] = len(chunks)
-    if cur:
-        chunks.append(cur)
+    # Deux lots par passage, chacun avec sa propre fin de vie : Tech & IA (72 h, suffixe « t »)
+    # et le reste (36 h). Ainsi un article Tech ne retient plus 3 jours un lot entier.
+    groups = [(base, [it for it in added if it["region"] != "tech"]),
+              (base + "t", [it for it in added if it["region"] == "tech"])]
+    groups = [g for g in groups if g[1]] or [(base, [])]
     home = Path.cwd()
-    photo_files = []
-    for i, c in enumerate(chunks, 1):
-        f = home / f"lot_photos_{i}.json"
-        f.write_text(json.dumps(c))
-        photo_files.append(str(f))
-    if added:
-        Path("lot_items.json").write_text(json.dumps({"lot": lot, "items": added}, ensure_ascii=False))
-    doc = {"at": utc_z(NOW), "cursor": state["cursor"], "n": len(added), "expires": utc_z(expires),
-           "items": "URL_ARTICLES" if added else None,
-           "photos": [f"URL_PHOTOS_{i}" for i in range(1, len(chunks) + 1)]}
-    Path("lot_doc.json").write_text(json.dumps(doc))
-
-    print(f"Gardés : {len(added)} sur {len(cand)} nouveaux ; photos : {len(photos)} en {len(chunks)} fichier(s) ; "
+    print(f"Gardés : {len(added)} sur {len(cand)} nouveaux ; photos : {len(photos)} ; "
           f"{dict((r, sum(1 for it in added if it['region'] == r)) for r in REGIONS)}")
     missing = [i for i in state["cand"] if i not in seen_ids]
     print(f"MANQUANTS: {len(missing)}" + (f" ({','.join(missing)})" if missing else ""))
-    print(f"LOT: {lot}")
-    print(f"FICHIER_ARTICLES: {home / 'lot_items.json' if added else '(aucun)'}")
-    for i, f in enumerate(photo_files, 1):
-        print(f"FICHIER_PHOTOS_{i}: {f}")
-    print(f"DOCUMENT: {json.dumps(doc)}")
+    print(f"LOTS: {len(groups)}")
+    for lot, group in groups:
+        # Le lot expire quand son article le plus récent sort du briefing (36 h, 72 h pour Tech & IA).
+        ends = [parse(it["date"]) + timedelta(hours=MAX_AGE_H.get(it["region"], DEFAULT_AGE_H))
+                for it in group if parse(it["date"])]
+        expires = max(ends) if ends else NOW + timedelta(hours=2)
+        # Photos en fichiers de 600 Ko au plus : la page ne charge que ceux des cartes affichées.
+        chunks, cur, size = [], {}, 0
+        for it in group:
+            img = photos.get(it["id"])
+            if not img:
+                continue
+            if cur and size + len(img) > 600_000:
+                chunks.append(cur)
+                cur, size = {}, 0
+            cur[it["id"]] = img
+            size += len(img)
+            it["pf"] = len(chunks)
+        if cur:
+            chunks.append(cur)
+        photo_files = []
+        for i, c in enumerate(chunks, 1):
+            f = home / f"lot_{lot}_photos_{i}.json"
+            f.write_text(json.dumps(c))
+            photo_files.append(str(f))
+        items_f = home / f"lot_{lot}_items.json"
+        if group:
+            items_f.write_text(json.dumps({"lot": lot, "items": group}, ensure_ascii=False))
+        doc = {"at": utc_z(NOW), "cursor": state["cursor"], "n": len(group), "expires": utc_z(expires),
+               "items": "URL_ARTICLES" if group else None,
+               "photos": [f"URL_PHOTOS_{i}" for i in range(1, len(chunks) + 1)]}
+        print(f"=== LOT: {lot}")
+        print(f"FICHIER_ARTICLES: {items_f if group else '(aucun)'}")
+        for i, f in enumerate(photo_files, 1):
+            print(f"FICHIER_PHOTOS_{i}: {f}")
+        print(f"DOCUMENT: {json.dumps(doc)}")
     print(f"EXPIRÉS_AVANT: {utc_z(NOW)}")
 
 
