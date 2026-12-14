@@ -8,7 +8,7 @@
 
   python3 incr.py merge <data> <decisions.json>
       decisions.json : un résumé par nouvel article, du type
-        [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "..."}]
+        [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "...", "score": 1-10}]
       La rubrique est toujours celle de la source. MANQUANTS liste les nouveaux sans résumé.
       Écrit un ou deux lots : b<date> (toutes rubriques sauf Tech & IA, 36 h) et b<date>t
       (Tech & IA, 72 h), chacun avec son fichier d'articles, ses fichiers de photos et son
@@ -150,6 +150,14 @@ def prepare(data, cursor):
           f"données GitHub du {feeds['generatedAt']})")
 
 
+def score_of(d):
+    """Importance de 1 à 10 pour la rubrique de l'article ; 0 si absente ou illisible."""
+    try:
+        return max(1, min(10, round(float(d.get("score")))))
+    except (TypeError, ValueError):
+        return 0
+
+
 def merge(data, decisions_p):
     feeds, items = feed_items(data)
     by_id = {it["id"]: it for it in items}
@@ -168,6 +176,7 @@ def merge(data, decisions_p):
         # Rubrique = celle de la source (pas de reclassement).
         item = {"id": d["id"], "region": src["region"], "title": d["title"], "details": d.get("details", ""),
                 "topic": d.get("topic", ""), "topicLabel": d.get("topicLabel", ""),
+                "score": score_of(d),
                 "source": src["source"], "url": src["url"],
                 "date": src.get("date") or NOW.isoformat(timespec="seconds")}
         p = Path(data) / "thumbs" / f"{d['id']}.json"
