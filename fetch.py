@@ -65,6 +65,7 @@ FEEDS = {
         ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
         ("MIT Technology Review", "https://www.technologyreview.com/feed/"),
         ("Wired", "https://www.wired.com/feed/rss"),
+        ("Le Monde", "https://www.lemonde.fr/pixels/rss_full.xml"),
     ],
     "usa": [
         ("NPR", "https://feeds.npr.org/1001/rss.xml"),
@@ -74,18 +75,21 @@ FEEDS = {
         ("CBS News", "https://www.cbsnews.com/latest/rss/main"),
         ("The Hill", "https://thehill.com/news/feed/"),
         ("RFI", "https://www.rfi.fr/fr/am%C3%A9riques/rss"),
+        ("Le Monde", "https://www.lemonde.fr/ameriques/rss_full.xml"),
     ],
     "europe": [
         ("Euronews", "https://www.euronews.com/rss?level=theme&name=news"),
         ("BBC", "https://feeds.bbci.co.uk/news/world/europe/rss.xml"),
         ("France 24", "https://www.france24.com/fr/europe/rss"),
         ("RFI", "https://www.rfi.fr/fr/europe/rss"),
+        ("Le Monde", "https://www.lemonde.fr/europe/rss_full.xml"),
     ],
     "moyenorient": [
         ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
         ("BBC", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml"),
         ("France 24", "https://www.france24.com/fr/moyen-orient/rss"),
         ("RFI", "https://www.rfi.fr/fr/moyen-orient/rss"),
+        ("Le Monde", "https://www.lemonde.fr/proche-orient/rss_full.xml"),
     ],
     "afrique": [
         ("RFI", "https://www.rfi.fr/fr/afrique/rss"),
@@ -93,6 +97,7 @@ FEEDS = {
         ("BBC", "https://feeds.bbci.co.uk/news/world/africa/rss.xml"),
         ("Jeune Afrique", "https://www.jeuneafrique.com/feed/"),
         ("AllAfrica", "https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf"),
+        ("Le Monde", "https://www.lemonde.fr/afrique/rss_full.xml"),
     ],
     "monde": [
         ("Le Monde", "https://www.lemonde.fr/international/rss_full.xml"),
