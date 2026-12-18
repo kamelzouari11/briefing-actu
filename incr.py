@@ -8,8 +8,10 @@
 
   python3 incr.py merge <data> <decisions.json>
       decisions.json : un résumé par nouvel article, du type
-        [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "...", "score": 1-10}]
-      La rubrique est toujours celle de la source. MANQUANTS liste les nouveaux sans résumé.
+        [{"id": "...", "title": "...", "details": "...", "topic": "...", "topicLabel": "...", "score": 1-10,
+          "regions": ["tech", "usa"]}]
+      « regions » : rubrique(s) choisie(s) par Claude d'après le contenu, la principale d'abord
+      (absente ou invalide : rubrique de la source). MANQUANTS liste les nouveaux sans résumé.
       Écrit un ou deux lots : b<date> (toutes rubriques sauf Tech & IA, 36 h) et b<date>t
       (Tech & IA, 72 h), chacun avec son fichier d'articles, ses fichiers de photos et son
       document batches/<LOT> (affichés dans un bloc « === LOT: … », adresses à compléter).
@@ -59,9 +61,15 @@ def parse(iso):
         return None
 
 
+def age_h(it):
+    """Durée de vie : la plus longue de ses rubriques (72 h si Tech & IA en fait partie)."""
+    regs = it.get("regions") or [it.get("region")]
+    return max(MAX_AGE_H.get(r, DEFAULT_AGE_H) for r in regs)
+
+
 def too_old(it):
     d = parse(it.get("date"))
-    return d is not None and NOW - d > timedelta(hours=MAX_AGE_H.get(it.get("region"), DEFAULT_AGE_H))
+    return d is not None and NOW - d > timedelta(hours=age_h(it))
 
 
 def norm_words(title):
@@ -133,7 +141,8 @@ def prepare(data, cursor):
     # Plus de tri par Claude : la liste des articles déjà traités n'est plus fournie.
     near = []
     lines = []
-    lines += ["NOUVEAUX ARTICLES (id | source | date heure de Tunis | titre — description ; * = photo) :"]
+    lines += ["NOUVEAUX ARTICLES, groupés par rubrique de la source (indicative : la ou les rubriques "
+              "sont à choisir d'après le contenu) (id | source | date heure de Tunis | titre — description ; * = photo) :"]
     for reg in REGIONS:
         regc = sorted((c for c in cand if c["region"] == reg), key=lambda c: c["date"] or "", reverse=True)
         if regc:
@@ -158,6 +167,19 @@ def score_of(d):
         return 0
 
 
+def regions_of(d, src):
+    """Rubriques choisies par Claude (ordre gardé, sans doublon) ; sinon celle de la source."""
+    raw = d.get("regions") or d.get("region") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    regs = []
+    for r in raw if isinstance(raw, list) else []:
+        r = str(r).strip().lower().replace("-", "").replace(" ", "")
+        if r in REGIONS and r not in regs:
+            regs.append(r)
+    return regs or [src["region"]]
+
+
 def merge(data, decisions_p):
     feeds, items = feed_items(data)
     by_id = {it["id"]: it for it in items}
@@ -173,8 +195,8 @@ def merge(data, decisions_p):
         if not src or d["id"] not in cand or d["id"] in seen_ids or not d.get("title"):
             continue
         seen_ids.add(d["id"])
-        # Rubrique = celle de la source (pas de reclassement).
-        item = {"id": d["id"], "region": src["region"], "title": d["title"], "details": d.get("details", ""),
+        regs = regions_of(d, src)
+        item = {"id": d["id"], "region": regs[0], "regions": regs, "title": d["title"], "details": d.get("details", ""),
                 "topic": d.get("topic", ""), "topicLabel": d.get("topicLabel", ""),
                 "score": score_of(d),
                 "source": src["source"], "url": src["url"],
@@ -197,18 +219,19 @@ def merge(data, decisions_p):
         f.unlink()
     # Deux lots par passage, chacun avec sa propre fin de vie : Tech & IA (72 h, suffixe « t »)
     # et le reste (36 h). Ainsi un article Tech ne retient plus 3 jours un lot entier.
-    groups = [(base, [it for it in added if it["region"] != "tech"]),
-              (base + "t", [it for it in added if it["region"] == "tech"])]
+    groups = [(base, [it for it in added if "tech" not in it["regions"]]),
+              (base + "t", [it for it in added if "tech" in it["regions"]])]
     groups = [g for g in groups if g[1]] or [(base, [])]
     home = Path.cwd()
     print(f"Gardés : {len(added)} sur {len(cand)} nouveaux ; photos : {len(photos)} ; "
-          f"{dict((r, sum(1 for it in added if it['region'] == r)) for r in REGIONS)}")
+          f"{dict((r, sum(1 for it in added if r in it['regions'])) for r in REGIONS)} ; "
+          f"reclassés : {sum(1 for it in added if it['regions'] != [by_id[it['id']]['region']])}")
     missing = [i for i in state["cand"] if i not in seen_ids]
     print(f"MANQUANTS: {len(missing)}" + (f" ({','.join(missing)})" if missing else ""))
     print(f"LOTS: {len(groups)}")
     for lot, group in groups:
         # Le lot expire quand son article le plus récent sort du briefing (36 h, 72 h pour Tech & IA).
-        ends = [parse(it["date"]) + timedelta(hours=MAX_AGE_H.get(it["region"], DEFAULT_AGE_H))
+        ends = [parse(it["date"]) + timedelta(hours=age_h(it))
                 for it in group if parse(it["date"])]
         expires = max(ends) if ends else NOW + timedelta(hours=2)
         # Photos en fichiers de 600 Ko au plus : la page ne charge que ceux des cartes affichées.
